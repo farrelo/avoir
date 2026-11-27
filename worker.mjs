@@ -52,10 +52,11 @@ async function reply(msg, env) {
     const results = parseMessage(msg.text, buildAliasMap(categories), now);
     const ok = results.filter((r) => !r.error);
     if (ok.length) {
-      const loggedAt = toSerial(Date.now() + JAKARTA_OFFSET_MS);
-      const values = ok.map((r) => [toSerial(r.date.getTime()), r.type, r.amount, r.category, r.method, r.note, 'telegram', loggedAt]);
-      // RAW, not USER_ENTERED: a note starting with "=" stays text instead of becoming a formula.
-      await sheets(env, token, 'POST', 'values/transactions!A:H:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { values });
+      const loggedAt = isoLocal(new Date(Date.now() + JAKARTA_OFFSET_MS)); // "2026-11-27 21:24:00"
+      // USER_ENTERED so Sheets stores real dates in its own date format. The leading "'" forces the note to plain text,
+      // so a note starting with "=" can never become a formula. Default OVERWRITE fills the pre-formatted empty rows.
+      const values = ok.map((r) => [isoLocal(r.date).slice(0, 10), r.type, r.amount, r.category, r.method, r.note && `'${r.note}`, 'telegram', loggedAt]);
+      await sheets(env, token, 'POST', 'values/transactions!A:H:append?valueInputOption=USER_ENTERED', { values });
     }
     return results.map((r) => formatResult(r, now)).join('\n');
   } catch (err) {
@@ -64,9 +65,9 @@ async function reply(msg, env) {
   }
 }
 
-/** Epoch ms -> Sheets serial date (days since 1899-12-30); the column's number format renders it. */
-function toSerial(ms) {
-  return ms / 86400000 + 25569;
+/** Date whose UTC fields hold Jakarta wall time -> "YYYY-MM-DD HH:MM:SS". */
+function isoLocal(d) {
+  return d.toISOString().slice(0, 19).replace('T', ' ');
 }
 
 async function sheets(env, token, method, path, body) {

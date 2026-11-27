@@ -54,7 +54,7 @@ test('ignores other chats', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('owner message: signs a valid JWT, appends rows as RAW serial dates, replies', async () => {
+test('owner message: signs a valid JWT, appends rows with real dates, replies', async () => {
   calls = [];
   const res = await send('35k makan qris nasi padang\n+8jt gaji\nbad');
   const body = await res.json();
@@ -69,18 +69,26 @@ test('owner message: signs a valid JWT, appends rows as RAW serial dates, replie
   assert.equal(JSON.parse(fromB64url(p)).iss, 'bot@p.iam.gserviceaccount.com');
 
   const append = calls.find((c) => c.url.includes(':append'));
-  assert.match(append.url, /sheet-id\/values\/transactions!A:H:append\?valueInputOption=RAW/);
+  assert.match(append.url, /sheet-id\/values\/transactions!A:H:append\?valueInputOption=USER_ENTERED$/);
   assert.equal(append.init.headers.authorization, 'Bearer tok');
   const rows = appended();
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0].slice(0, 7), [46353, 'Expense', 35000, 'Food & Drink', 'QRIS', 'nasi padang', 'telegram']); // 46353 = 2026-11-27
+  assert.deepEqual(rows[0].slice(0, 7), ['2026-11-27', 'Expense', 35000, 'Food & Drink', 'QRIS', "'nasi padang", 'telegram']);
+  assert.equal(rows[1][5], ''); // no note -> empty cell, not a lone apostrophe
+  assert.match(rows[0][7], /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 });
 
 test('date follows Jakarta, not UTC: 18:30 UTC on 27 Nov is 28 Nov WIB', async () => {
   calls = [];
   await send('20k kopi', { date: Date.UTC(2026, 10, 27, 18, 30) / 1000 });
-  assert.equal(appended()[0][0], 46354);
+  assert.equal(appended()[0][0], '2026-11-28');
   assert.equal(calls.filter((c) => c.url.startsWith('https://oauth2')).length, 0); // token cached from previous test
+});
+
+test('a note that looks like a formula is stored as text', async () => {
+  calls = [];
+  await send('35k makan =IMPORTXML("http://x")');
+  assert.equal(appended()[0][5], `'=IMPORTXML("http://x")`);
 });
 
 test('Sheets failure tells the user it was not saved', async () => {
