@@ -1,7 +1,7 @@
 // Pure parsing for Telegram entries. No Apps Script APIs here, so `node --test` can run it.
 //
 // Line grammar:  [@date] [+|in|inv] then amount, category alias, method and note in any order
-//   35k makan qris nasi padang   -> Expense · 35.000 · Food & Drink · QRIS · nasi padang
+//   35k makan qris nasi padang   -> Expense · 35.000 · Food & Drink · QRIS · makan nasi padang
 //   +8jt gaji                    -> Income  · 8.000.000 · Salary
 //   inv -1.5jt reksadana         -> Invest  · -1.500.000 · Mutual funds (a sell)
 //   @kemarin 20k kopi            -> dated yesterday
@@ -93,9 +93,12 @@ function parseLine(line, aliases, now) {
   const note = [];
   for (const w of words) {
     const key = w.toLowerCase();
-    if (!method && METHODS[key]) method = METHODS[key];
-    else if (!category && aliases[key]) category = aliases[key];
-    else note.push(w);
+    if (!method && METHODS[key]) {
+      method = METHODS[key];
+      continue; // already in the method column
+    }
+    if (!category && aliases[key]) category = aliases[key];
+    note.push(w); // the alias word stays in the note: "krl 3000" -> note "krl
   }
 
   if (category && forcedType && category.type !== forcedType) {

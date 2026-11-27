@@ -16,7 +16,7 @@ test('amounts', () => {
 
 test('expense with category, method and note', () => {
   assert.deepEqual(parseLine('35k makan qris nasi padang', aliases, now), {
-    date: day(2026, 11, 27), type: 'Expense', amount: 35000, category: 'Food & Drink', method: 'QRIS', note: 'nasi padang',
+    date: day(2026, 11, 27), type: 'Expense', amount: 35000, category: 'Food & Drink', method: 'QRIS', note: 'makan nasi padang',
   });
 });
 
@@ -24,7 +24,7 @@ test('words after the amount can come in any order', () => {
   const r = parseLine('35k QRIS nasi padang MAKAN', aliases, now);
   assert.equal(r.category, 'Food & Drink');
   assert.equal(r.method, 'QRIS');
-  assert.equal(r.note, 'nasi padang');
+  assert.equal(r.note, 'nasi padang MAKAN');
 });
 
 test('income: explicit prefix or inferred from the category', () => {
@@ -39,7 +39,7 @@ test('income: explicit prefix or inferred from the category', () => {
 
 test('investment buy and sell', () => {
   assert.deepEqual(parseLine('inv 2jt saham BBCA', aliases, now), {
-    date: day(2026, 11, 27), type: 'Invest', amount: 2000000, category: 'Stocks', method: 'Bank transfer', note: 'BBCA',
+    date: day(2026, 11, 27), type: 'Invest', amount: 2000000, category: 'Stocks', method: 'Bank transfer', note: 'saham BBCA',
   });
   const sell = parseLine('inv -1.5jt reksadana', aliases, now);
   assert.equal(sell.amount, -1500000);
@@ -79,7 +79,7 @@ test('multi-line message, blank lines skipped, each result tagged', () => {
   assert.equal(rs[1].line, '+8jt gaji');
   assert.equal(rs[1].type, 'Income');
   assert.ok(rs[2].error);
-  assert.match(formatResult(rs[0], now), /^✅ Expense · 35\.000 · Food & Drink · QRIS$/);
+  assert.match(formatResult(rs[0], now), /^✅ Expense · 35\.000 · Food & Drink · QRIS · makan$/);
   assert.match(formatResult(parseMessage('@kemarin 20k kopi', aliases, now)[0], now), /📅 2026-11-26/);
 });
 
@@ -112,7 +112,9 @@ test('amount can come after the category; small numbers stay in the note', () =>
   assert.equal(salary.category, 'Salary');
   const meal = parseLine('makan 2 orang 50k', aliases, now);
   assert.equal(meal.amount, 50000);
-  assert.equal(meal.note, '2 orang');
+  assert.equal(meal.note, 'makan 2 orang');
+  assert.equal(salary.note, 'gaji');
+  assert.equal(parseLine('krl 3000', aliases, now).note, 'krl');
   assert.equal(parseLine('inv saham BBCA 2jt', aliases, now).amount, 2000000);
   assert.equal(parseLine('kopi 25.000 tunai', aliases, now).method, 'Cash');
 });

@@ -15,7 +15,7 @@ Telegram ──webhook──> Cloudflare Worker (worker.mjs) ──Sheets API─
 ## Logging
 
 ```
-35k makan qris nasi padang     Expense, Food & Drink, QRIS, note "nasi padang"
+35k makan qris nasi padang     Expense, Food & Drink, QRIS, note "makan nasi padang"
 +8jt gaji                       Income, Salary
 inv 2jt saham BBCA              Invest (buy), Stocks
 inv -1.5jt reksadana            Invest (sell), Mutual funds
@@ -26,6 +26,7 @@ inv -1.5jt reksadana            Invest (sell), Mutual funds
 - Amounts: `25k`, `25rb`, `1.5jt`, `25000`, `25.000`.
 - Methods: `qris`, `tf`, `cash`. Default is QRIS for expenses and transfer for income and investments.
 - The category comes from the aliases column of the `categories` tab. The type is inferred from the category, so `8jt gaji` is logged as income.
+- The note keeps everything you typed except the amount, the method and `@date`. So `krl 3000` gets the note `krl`.
 - A line with no alias match is saved as `Uncategorized`.
 
 Edit or delete rows directly in the sheet.
