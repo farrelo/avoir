@@ -1,0 +1,123 @@
+// Builds the spreadsheet: tabs, headers, dropdowns, dashboard formulas, and the polling trigger.
+// Safe to re-run: it never touches existing transactions and seeds categories only when the tab is empty.
+
+const TYPES = ['Expense', 'Income', 'Invest'];
+const GROUPS = ['Needs', 'Wants', 'Savings'];
+const TX_HEADERS = ['date', 'type', 'amount', 'category', 'method', 'note', 'source', 'logged_at'];
+const CATEGORY_HEADERS = ['category', 'type', 'group', 'monthly_budget', 'aliases'];
+
+// [category, type, group, monthly_budget (blank until month 3), aliases]
+const SEED_CATEGORIES = [
+  ['Food & Drink', 'Expense', 'Wants', '', 'makan, food, kopi, coffee, jajan, minum, gofood, grabfood, shopeefood'],
+  ['Groceries', 'Expense', 'Needs', '', 'groceries, grocery, sayur, indomaret, alfamart, supermarket'],
+  ['Transport', 'Expense', 'Needs', '', 'transport, grab, gojek, ojol, bensin, fuel, tol, toll, parkir, krl, mrt, taxi'],
+  ['Bills', 'Expense', 'Needs', '', 'bills, tagihan, listrik, pln, internet, wifi, pulsa, pdam, bpjs'],
+  ['Housing', 'Expense', 'Needs', '', 'housing, kos, kost, sewa, rent'],
+  ['Health', 'Expense', 'Needs', '', 'health, obat, dokter, klinik, apotek'],
+  ['Education', 'Expense', 'Needs', '', 'education, kursus, course, buku, book'],
+  ['Admin fees', 'Expense', 'Needs', '', 'admin, fee, biaya'],
+  ['Zakat & Donation', 'Expense', 'Needs', '', 'zakat, donasi, donation, sedekah, infaq'],
+  ['Shopping', 'Expense', 'Wants', '', 'shopping, belanja, baju, tokped, shopee'],
+  ['Entertainment', 'Expense', 'Wants', '', 'hiburan, fun, nonton, movie, game, liburan, travel'],
+  ['Subscriptions', 'Expense', 'Wants', '', 'langganan, subs, netflix, spotify, youtube'],
+  ['Family & Social', 'Expense', 'Wants', '', 'family, keluarga, ortu, kondangan, kado, gift'],
+  ['Other', 'Expense', 'Wants', '', 'other, lain, misc'],
+  ['Salary', 'Income', '', '', 'gaji, salary'],
+  ['Bonus', 'Income', '', '', 'bonus, thr'],
+  ['Side income', 'Income', '', '', 'side, sampingan, freelance'],
+  ['Investment income', 'Income', '', '', 'dividen, dividend, kupon, coupon, bunga, interest'],
+  ['Other income', 'Income', '', '', 'income, refund'],
+  ['Stocks', 'Invest', 'Savings', '', 'saham, stock, stocks'],
+  ['Bonds', 'Invest', 'Savings', '', 'obligasi, bond, sbn, ori, sr, sbr, st'],
+  ['Mutual funds', 'Invest', 'Savings', '', 'reksadana, rd, rdpu, mf'],
+  ['Gold', 'Invest', 'Savings', '', 'emas, gold, antam'],
+  ['Time deposit', 'Invest', 'Savings', '', 'deposito, deposit'],
+  ['Crypto', 'Invest', 'Savings', '', 'crypto, kripto, btc'],
+  ['Other investment', 'Invest', 'Savings', '', 'invest, investasi'],
+  ['Uncategorized', '', '', '', ''],
+];
+
+function setup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetLocale('en_US'); // formulas below use en_US syntax
+  ss.setSpreadsheetTimeZone('Asia/Jakarta');
+
+  const tx = ensureSheet_(ss, 'transactions', TX_HEADERS);
+  const cat = ensureSheet_(ss, 'categories', CATEGORY_HEADERS);
+  if (cat.getLastRow() < 2) cat.getRange(2, 1, SEED_CATEGORIES.length, CATEGORY_HEADERS.length).setValues(SEED_CATEGORIES);
+  const dash = ensureSheet_(ss, 'dashboard', null);
+  buildDashboard_(dash);
+
+  const rule = () => SpreadsheetApp.newDataValidation().setAllowInvalid(false);
+  const methods = [...new Set(Object.values(METHODS))];
+  tx.getRange('A2:A').setDataValidation(rule().requireDate().build()).setNumberFormat('yyyy-mm-dd');
+  tx.getRange('B2:B').setDataValidation(rule().requireValueInList(TYPES).build());
+  tx.getRange('C2:C').setDataValidation(rule().requireFormulaSatisfied('=ISNUMBER(C2)').build()).setNumberFormat('#,##0');
+  tx.getRange('D2:D').setDataValidation(rule().requireValueInRange(cat.getRange('A2:A')).build());
+  tx.getRange('E2:E').setDataValidation(rule().requireValueInList(methods).build());
+  tx.getRange('H2:H').setNumberFormat('yyyy-mm-dd hh:mm');
+  cat.getRange('B2:B').setDataValidation(rule().requireValueInList(TYPES).build());
+  cat.getRange('C2:C').setDataValidation(rule().requireValueInList(GROUPS).build());
+  cat.getRange('D2:D').setNumberFormat('#,##0');
+
+  [dash, tx, cat].forEach((sheet, i) => {
+    ss.setActiveSheet(sheet);
+    ss.moveActiveSheet(i + 1);
+  });
+  const blank = ss.getSheetByName('Sheet1');
+  if (blank && blank.getLastRow() === 0) ss.deleteSheet(blank);
+
+  ScriptApp.getProjectTriggers()
+    .filter((t) => t.getHandlerFunction() === 'poll')
+    .forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('poll').timeBased().everyMinutes(1).create();
+}
+
+function ensureSheet_(ss, name, headers) {
+  const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (headers) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function buildDashboard_(sheet) {
+  sheet.clear();
+  const sum = (type) =>
+    `=SUMIFS(transactions!C:C,transactions!B:B,"${type}",transactions!A:A,">="&B1,transactions!A:A,"<="&B2)`;
+  sheet.getRange(1, 1, 10, 2).setValues([
+    ['Month (type any date to view another)', '=DATE(YEAR(TODAY()),MONTH(TODAY()),1)'],
+    ['Month end', '=EOMONTH(B1,0)'],
+    ['', ''],
+    ['Income', sum('Income')],
+    ['Spending', sum('Expense')],
+    ['Net invested', sum('Invest')],
+    ['Savings (income - spending)', '=B4-B5'],
+    ['Savings rate', '=IF(B4,B7/B4,"")'],
+    ['Investment rate', '=IF(B4,B6/B4,"")'],
+    ['Idle cash (savings - invested)', '=B7-B6'],
+  ]);
+
+  const period = `A >= date '"&TEXT(B1,"yyyy-mm-dd")&"' and A <= date '"&TEXT(B2,"yyyy-mm-dd")&"'`;
+  sheet.getRange('D1:H1').setValues([['Spending by category', '', '', '', 'Spending by method']]);
+  sheet.getRange('D2').setFormula(
+    `=IFERROR(QUERY(transactions!A2:F,"select D, sum(C), count(C) where B = 'Expense' and ${period} group by D order by sum(C) desc label D 'Category', sum(C) 'Spent', count(C) 'Txns'",0),"No expenses yet")`
+  );
+  sheet.getRange('H2').setFormula(
+    `=IFERROR(QUERY(transactions!A2:F,"select E, sum(C) where B = 'Expense' and ${period} group by E order by sum(C) desc label E 'Method', sum(C) 'Spent'",0),"-")`
+  );
+
+  sheet.getRange('A1:H1').setFontWeight('bold');
+  sheet.getRange('B1').setNumberFormat('mmmm yyyy');
+  sheet.getRange('B2').setNumberFormat('d mmm yyyy');
+  sheet.getRange('B4:B10').setNumberFormat('#,##0');
+  sheet.getRange('B8:B9').setNumberFormat('0.0%');
+  sheet.getRange('E:E').setNumberFormat('#,##0');
+  sheet.getRange('I:I').setNumberFormat('#,##0');
+  sheet.autoResizeColumn(1);
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { TYPES, SEED_CATEGORIES };
+}
