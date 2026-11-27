@@ -22,7 +22,7 @@ inv -1.5jt reksadana            Invest (sell), Mutual funds
 @kemarin 20k kopi               backdated to yesterday (or @25/11)
 ```
 
-- Send one entry per line. A message can hold several lines.
+- Send one entry per line. A message can hold several lines. Words can come in any order: `gaji 16jt` and `16jt gaji` both work. Numbers under 100 stay in the note, so `makan 2 orang 50k` logs 50k.
 - Amounts: `25k`, `25rb`, `1.5jt`, `25000`, `25.000`.
 - Methods: `qris`, `tf`, `cash`. Default is QRIS for expenses and transfer for income and investments.
 - The category comes from the aliases column of the `categories` tab. The type is inferred from the category, so `8jt gaji` is logged as income.

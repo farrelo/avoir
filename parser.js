@@ -1,6 +1,6 @@
 // Pure parsing for Telegram entries. No Apps Script APIs here, so `node --test` can run it.
 //
-// Line grammar:  [@date] [+|in|inv] <amount> [category alias] [method] [note...]
+// Line grammar:  [@date] [+|in|inv] then amount, category alias, method and note in any order
 //   35k makan qris nasi padang   -> Expense · 35.000 · Food & Drink · QRIS · nasi padang
 //   +8jt gaji                    -> Income  · 8.000.000 · Salary
 //   inv -1.5jt reksadana         -> Invest  · -1.500.000 · Mutual funds (a sell)
@@ -82,8 +82,11 @@ function parseLine(line, aliases, now) {
     forcedType = TYPE_PREFIXES[words.shift().toLowerCase()];
   }
 
-  const amount = words.length ? parseAmount(words.shift()) : null;
-  if (amount === null) return { error: 'amount missing or invalid (e.g. 35k, 1.5jt, 25000)' };
+  // The amount may sit anywhere ("gaji 16jt", "16jt gaji"). Values under 100 are counts in the note, not rupiah:
+  // "makan 2 orang 50k" -> 50k. ponytail: a stray number >= 100 before the amount wins; put the amount first if that happens.
+  const at = words.findIndex((w) => Math.abs(parseAmount(w) || 0) >= 100);
+  if (at === -1) return { error: 'amount missing or invalid (e.g. 35k, 1.5jt, 25000)' };
+  const amount = parseAmount(words.splice(at, 1)[0]);
 
   let method = null;
   let category = null;

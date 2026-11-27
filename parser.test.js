@@ -56,7 +56,8 @@ test('unknown category is kept as Uncategorized, never dropped', () => {
 });
 
 test('errors', () => {
-  assert.match(parseLine('makan 35k', aliases, now).error, /amount/);
+  assert.match(parseLine('makan enak', aliases, now).error, /amount/);
+  assert.match(parseLine('makan 2 orang', aliases, now).error, /amount/);
   assert.match(parseLine('+', aliases, now).error, /amount/);
   assert.match(parseLine('-50k makan', aliases, now).error, /negative/);
   assert.match(parseLine('+8jt makan', aliases, now).error, /Expense category, not Income/);
@@ -102,4 +103,16 @@ test('seed categories: valid types, aliases unique and not shadowed by methods o
 
 test('sheet method dropdown matches parser methods', () => {
   assert.deepEqual([...new Set(Object.values(METHODS))].sort(), [...METHOD_NAMES].sort());
+});
+
+test('amount can come after the category; small numbers stay in the note', () => {
+  const salary = parseLine('gaji 16406000', aliases, now);
+  assert.equal(salary.type, 'Income');
+  assert.equal(salary.amount, 16406000);
+  assert.equal(salary.category, 'Salary');
+  const meal = parseLine('makan 2 orang 50k', aliases, now);
+  assert.equal(meal.amount, 50000);
+  assert.equal(meal.note, '2 orang');
+  assert.equal(parseLine('inv saham BBCA 2jt', aliases, now).amount, 2000000);
+  assert.equal(parseLine('kopi 25.000 tunai', aliases, now).method, 'Cash');
 });
