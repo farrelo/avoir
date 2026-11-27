@@ -1,3 +1,8 @@
 .clasp.json
 node_modules/
+.wrangler/
+dist/
+.dev.vars
 .DS_Store
+*.json.key
+service-account*.json

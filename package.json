@@ -1,0 +1,13 @@
+{
+  "name": "avoir",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "deploy": "wrangler deploy",
+    "push-setup": "clasp push"
+  },
+  "devDependencies": {
+    "@google/clasp": "3.4.1",
+    "wrangler": "4.168.0"
+  }
+}

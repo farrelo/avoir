@@ -1,8 +1,9 @@
-// Builds the spreadsheet: tabs, headers, dropdowns, dashboard formulas, and the polling trigger.
+// One-off Apps Script: builds the spreadsheet's tabs, headers, dropdowns and dashboard formulas.
 // Safe to re-run: it never touches existing transactions and seeds categories only when the tab is empty.
 
 const TYPES = ['Expense', 'Income', 'Invest'];
 const GROUPS = ['Needs', 'Wants', 'Savings'];
+const METHOD_NAMES = ['QRIS', 'Bank transfer', 'Cash']; // must match parser.js METHODS values (tested)
 const TX_HEADERS = ['date', 'type', 'amount', 'category', 'method', 'note', 'source', 'logged_at'];
 const CATEGORY_HEADERS = ['category', 'type', 'group', 'monthly_budget', 'aliases'];
 
@@ -49,12 +50,11 @@ function setup() {
   buildDashboard_(dash);
 
   const rule = () => SpreadsheetApp.newDataValidation().setAllowInvalid(false);
-  const methods = [...new Set(Object.values(METHODS))];
   tx.getRange('A2:A').setDataValidation(rule().requireDate().build()).setNumberFormat('yyyy-mm-dd');
   tx.getRange('B2:B').setDataValidation(rule().requireValueInList(TYPES).build());
   tx.getRange('C2:C').setDataValidation(rule().requireFormulaSatisfied('=ISNUMBER(C2)').build()).setNumberFormat('#,##0');
   tx.getRange('D2:D').setDataValidation(rule().requireValueInRange(cat.getRange('A2:A')).build());
-  tx.getRange('E2:E').setDataValidation(rule().requireValueInList(methods).build());
+  tx.getRange('E2:E').setDataValidation(rule().requireValueInList(METHOD_NAMES).build());
   tx.getRange('H2:H').setNumberFormat('yyyy-mm-dd hh:mm');
   cat.getRange('B2:B').setDataValidation(rule().requireValueInList(TYPES).build());
   cat.getRange('C2:C').setDataValidation(rule().requireValueInList(GROUPS).build());
@@ -66,11 +66,6 @@ function setup() {
   });
   const blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0) ss.deleteSheet(blank);
-
-  ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'poll')
-    .forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('poll').timeBased().everyMinutes(1).create();
 }
 
 function ensureSheet_(ss, name, headers) {
@@ -119,5 +114,5 @@ function buildDashboard_(sheet) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { TYPES, SEED_CATEGORIES };
+  module.exports = { TYPES, METHOD_NAMES, SEED_CATEGORIES };
 }

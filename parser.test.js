@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { METHODS, TYPE_PREFIXES, parseAmount, parseMessage, parseLine, buildAliasMap, formatIdr, formatResult } = require('./parser.js');
-const { TYPES, SEED_CATEGORIES } = require('./setup.js');
+const { TYPES, METHOD_NAMES, SEED_CATEGORIES } = require('./setup.js');
 
 const aliases = buildAliasMap(SEED_CATEGORIES);
 const now = new Date(2026, 10, 27, 10, 0); // 27 Nov 2026, local time
@@ -98,4 +98,8 @@ test('seed categories: valid types, aliases unique and not shadowed by methods o
       seen.add(a);
     }
   }
+});
+
+test('sheet method dropdown matches parser methods', () => {
+  assert.deepEqual([...new Set(Object.values(METHODS))].sort(), [...METHOD_NAMES].sort());
 });
