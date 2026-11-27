@@ -1,0 +1,31 @@
+bot.js
+  25cca77fc57a0e13 1-85
+README.md
+  25cca77fc57a0e13 1-47
+parser.js
+  25cca77fc57a0e13 1-156
+parser.test.js
+  25cca77fc57a0e13 1-101
+setup.js
+  25cca77fc57a0e13 1-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.1.23",
+  "base_commit_sha": "6786a00813fc3a48daae9ff0f0f17b26a4394ca1",
+  "prompts": {
+    "25cca77fc57a0e13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0b7289ff-f1d7-4a5c-96fd-450919e51ab7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "farrel.octavianus <farrel.octavianus@gmail.com>",
+      "messages": [],
+      "total_additions": 512,
+      "total_deletions": 0,
+      "accepted_lines": 512,
+      "overriden_lines": 0
+    }
+  }
+}
