@@ -50,7 +50,7 @@ test('unknown category is kept as Uncategorized, never dropped', () => {
   const r = parseLine('35k nasi padang', aliases, now);
   assert.equal(r.type, 'Expense');
   assert.equal(r.category, 'Uncategorized');
-  assert.equal(r.method, 'Cash');
+  assert.equal(r.method, 'QRIS');
   assert.equal(r.note, 'nasi padang');
   assert.match(formatResult({ line: '35k nasi padang', ...r }, now), /no category matched/);
 });
@@ -78,7 +78,7 @@ test('multi-line message, blank lines skipped, each result tagged', () => {
   assert.equal(rs[1].line, '+8jt gaji');
   assert.equal(rs[1].type, 'Income');
   assert.ok(rs[2].error);
-  assert.match(formatResult(rs[0], now), /^✅ Expense · 35\.000 · Food & Drink · Cash$/);
+  assert.match(formatResult(rs[0], now), /^✅ Expense · 35\.000 · Food & Drink · QRIS$/);
   assert.match(formatResult(parseMessage('@kemarin 20k kopi', aliases, now)[0], now), /📅 2026-11-26/);
 });
 

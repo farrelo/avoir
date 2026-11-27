@@ -18,7 +18,7 @@ inv -1.5jt reksadana            Invest (sell), Mutual funds
 
 - Send one entry per line. A message can hold several lines.
 - Amounts: `25k`, `25rb`, `1.5jt`, `25000`, `25.000`.
-- Methods: `qris`, `tf`, `cash`. Default is cash for expenses and transfer for income and investments.
+- Methods: `qris`, `tf`, `cash`. Default is QRIS for expenses and transfer for income and investments.
 - The category comes from the aliases column of the `categories` tab. The type is inferred from the category, so `8jt gaji` is logged as income.
 - A line with no alias match is saved as `Uncategorized`.
 

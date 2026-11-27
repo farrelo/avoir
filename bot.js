@@ -11,7 +11,7 @@ const HELP = [
   '@kemarin 20k kopi    (backdate; or @25/11)',
   '',
   'Amounts: 25k, 25rb, 1.5jt, 25000, 25.000',
-  'Methods: qris, tf, cash (default: cash for expenses, tf for income/invest)',
+  'Methods: qris, tf, cash (default: qris for expenses, tf for income/invest)',
   'Category aliases live in the categories tab. Edit or delete rows in the sheet.',
 ].join('\n');
 

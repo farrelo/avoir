@@ -11,7 +11,7 @@ const METHODS = {
   tf: 'Bank transfer', trf: 'Bank transfer', transfer: 'Bank transfer', bank: 'Bank transfer',
   cash: 'Cash', tunai: 'Cash',
 };
-const DEFAULT_METHOD = { Expense: 'Cash', Income: 'Bank transfer', Invest: 'Bank transfer' };
+const DEFAULT_METHOD = { Expense: 'QRIS', Income: 'Bank transfer', Invest: 'Bank transfer' };
 const TYPE_PREFIXES = { in: 'Income', inv: 'Invest' };
 const MULTIPLIERS = { k: 1e3, rb: 1e3, ribu: 1e3, jt: 1e6, juta: 1e6 };
 const YESTERDAY = ['kemarin', 'kmrn', 'yesterday', 'yday'];
