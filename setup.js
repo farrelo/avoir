@@ -6,6 +6,7 @@ const GROUPS = ['Needs', 'Wants', 'Savings'];
 const METHOD_NAMES = ['QRIS', 'Bank transfer', 'Cash']; // must match parser.js METHODS values (tested)
 const TX_HEADERS = ['date', 'type', 'amount', 'category', 'method', 'note', 'source', 'logged_at'];
 const CATEGORY_HEADERS = ['category', 'type', 'group', 'monthly_budget', 'aliases'];
+const REPORTS_LOG_HEADERS = ['created_at', 'kind', 'period', 'tldr', 'report'];
 
 // [category, type, group, monthly_budget (blank until month 3), aliases]
 const SEED_CATEGORIES = [
@@ -48,6 +49,11 @@ function setup() {
   if (cat.getLastRow() < 2) cat.getRange(2, 1, SEED_CATEGORIES.length, CATEGORY_HEADERS.length).setValues(SEED_CATEGORIES);
   const dash = ensureSheet_(ss, 'dashboard', null);
   buildDashboard_(dash);
+  const report = ensureSheet_(ss, 'report', null); // rewritten by the insight routine
+  if (report.getLastRow() === 0) report.getRange('A1').setValue('No report yet. The first weekly report arrives Monday 08:00 WIB.');
+  report.setColumnWidth(1, 900);
+  const log = ensureSheet_(ss, 'reports_log', REPORTS_LOG_HEADERS);
+  log.getRange('D:E').setWrap(false);
 
   const rule = () => SpreadsheetApp.newDataValidation().setAllowInvalid(false);
   tx.getRange('A2:A').setDataValidation(rule().requireDate().build()).setNumberFormat('yyyy-mm-dd');
@@ -60,7 +66,7 @@ function setup() {
   cat.getRange('C2:C').setDataValidation(rule().requireValueInList(GROUPS).build());
   cat.getRange('D2:D').setNumberFormat('#,##0');
 
-  [dash, tx, cat].forEach((sheet, i) => {
+  [dash, report, tx, cat, log].forEach((sheet, i) => {
     ss.setActiveSheet(sheet);
     ss.moveActiveSheet(i + 1);
   });

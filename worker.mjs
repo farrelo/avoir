@@ -1,6 +1,10 @@
-// Cloudflare Worker: Telegram webhook -> parse -> append to the Google Sheet -> reply.
-// Secrets (wrangler secret put): TELEGRAM_TOKEN, WEBHOOK_SECRET, GOOGLE_SA_KEY (service account JSON), SHEET_ID, CHAT_ID.
+// Cloudflare Worker.
+//   POST /               Telegram webhook -> parse -> append to the Google Sheet -> reply.
+//   GET  /api/insights   period metrics for the insight routine (Bearer REPORT_TOKEN).
+//   POST /api/report     routine's report -> `report` tab + `reports_log` + TLDR to Telegram (Bearer REPORT_TOKEN).
+// Secrets (wrangler secret put): TELEGRAM_TOKEN, WEBHOOK_SECRET, GOOGLE_SA_KEY (service account JSON), SHEET_ID, CHAT_ID, REPORT_TOKEN.
 import parser from './parser.js';
+import { computeInsights, serialToIso } from './insights.mjs';
 
 const { parseMessage, buildAliasMap, formatResult } = parser;
 const JAKARTA_OFFSET_MS = 7 * 3600 * 1000; // WIB is UTC+7 with no DST
@@ -23,6 +27,8 @@ let cachedToken = null;
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) return api(request, url, env);
     if (request.method !== 'POST' || request.headers.get('X-Telegram-Bot-Api-Secret-Token') !== env.WEBHOOK_SECRET) {
       return new Response('not found', { status: 404 });
     }
@@ -34,6 +40,81 @@ export default {
       : new Response('ok');
   },
 };
+
+async function api(request, url, env) {
+  const auth = request.headers.get('authorization') || '';
+  if (!env.REPORT_TOKEN || !constantTimeEqual(auth, `Bearer ${env.REPORT_TOKEN}`)) return new Response('not found', { status: 404 });
+  try {
+    if (request.method === 'GET' && url.pathname === '/api/insights') return Response.json(await insights(url, env));
+    if (request.method === 'POST' && url.pathname === '/api/report') return Response.json(await saveReport(await request.json(), env));
+    return new Response('not found', { status: 404 });
+  } catch (err) {
+    console.error(err);
+    return Response.json({ error: err.message }, { status: err.status || 502 });
+  }
+}
+
+const KINDS = ['weekly', 'monthly'];
+const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
+
+async function insights(url, env) {
+  const kind = url.searchParams.get('kind');
+  if (!KINDS.includes(kind)) throw badRequest('kind must be weekly or monthly');
+  const today = url.searchParams.get('today') || new Date(Date.now() + JAKARTA_OFFSET_MS).toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw badRequest('today must be YYYY-MM-DD');
+
+  const token = await googleToken(env);
+  const ranges = ['transactions!A2:F', 'categories!A2:C', 'reports_log!A2:E'].map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
+  const { valueRanges } = await sheets(env, token, 'GET', `values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
+  const [txRows, catRows, logRows] = valueRanges.map((v) => v.values || []);
+
+  const transactions = txRows
+    .filter((r) => typeof r[0] === 'number' && typeof r[2] === 'number') // skip half-typed rows
+    .map(([date, type, amount, category, method, note]) => ({ date: serialToIso(date), type, amount, category, method: method || '', note: String(note || '') }));
+  const categories = catRows.map(([category, , group]) => ({ category, group }));
+  const previousReports = logRows
+    .filter((r) => r[1] === kind)
+    .slice(-3)
+    .map(([createdAt, , period, tldr, report]) => ({ createdAt, period, tldr, report }));
+  return { metrics: computeInsights(kind, today, transactions, categories), previousReports };
+}
+
+async function saveReport(body, env) {
+  const { kind, period, tldr, report } = body || {};
+  if (!KINDS.includes(kind)) throw badRequest('kind must be weekly or monthly');
+  for (const [name, value, max] of [['period', period, 100], ['tldr', tldr, 3500], ['report', report, 45000]]) {
+    if (typeof value !== 'string' || !value.trim() || value.length > max) throw badRequest(`${name} must be a non-empty string up to ${max} chars`);
+  }
+
+  const token = await googleToken(env);
+  const createdAt = new Date(Date.now() + JAKARTA_OFFSET_MS).toISOString().slice(0, 19).replace('T', ' ');
+  // RAW everywhere: markdown lines starting with "-" or "=" must stay text.
+  await sheets(env, token, 'POST', 'values/report!A:A:clear', {});
+  await sheets(env, token, 'PUT', 'values/report!A1?valueInputOption=RAW', { values: report.split('\n').map((line) => [line]) });
+  await sheets(env, token, 'POST', 'values/reports_log!A:E:append?valueInputOption=RAW', { values: [[createdAt, kind, period, tldr, report]] });
+
+  let telegram = true;
+  try {
+    const text = `${tldr}\n\nFull report: https://docs.google.com/spreadsheets/d/${env.SHEET_ID}/edit (report tab)`;
+    const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ chat_id: env.CHAT_ID, text: text.slice(0, 4096) }),
+    });
+    telegram = res.ok;
+  } catch (err) {
+    console.error(err);
+    telegram = false;
+  }
+  return { ok: true, telegram };
+}
+
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
 
 async function reply(msg, env) {
   if (!msg || !msg.text) return null;

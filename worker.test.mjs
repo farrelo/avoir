@@ -14,6 +14,8 @@ const keys = await crypto.subtle.generateKey(
 const pkcs8 = Buffer.from(await crypto.subtle.exportKey('pkcs8', keys.privateKey)).toString('base64');
 const env = {
   WEBHOOK_SECRET: 's3cret',
+  REPORT_TOKEN: 'rep0rt',
+  TELEGRAM_TOKEN: 'tg',
   CHAT_ID: '42',
   SHEET_ID: 'sheet-id',
   GOOGLE_SA_KEY: JSON.stringify({ client_email: 'bot@p.iam.gserviceaccount.com', private_key: `-----BEGIN PRIVATE KEY-----\n${pkcs8}\n-----END PRIVATE KEY-----\n` }),
@@ -25,6 +27,16 @@ globalThis.fetch = async (url, init = {}) => {
   calls.push({ url: String(url), init });
   if (String(url).startsWith('https://oauth2.googleapis.com')) return Response.json({ access_token: 'tok', expires_in: 3600 });
   if (failSheets) return new Response('boom', { status: 500 });
+  if (String(url).startsWith('https://api.telegram.org')) return Response.json({ ok: true });
+  if (String(url).includes('values:batchGet')) {
+    return Response.json({
+      valueRanges: [
+        { values: [[46353, 'Expense', 22000, 'Food & Drink', 'QRIS', 'gofood'], [46353, 'Income', 16000000, 'Salary', 'Bank transfer', 'gaji'], ['', 'Expense']] },
+        { values: setup.SEED_CATEGORIES.map((r) => r.slice(0, 3)) },
+        { values: [['2026-11-23 08:00:00', 'weekly', '2026-11-16..2026-11-22', 'old tldr', 'old report'], ['2026-11-01 08:00:00', 'monthly', 'Oct', 'm', 'r']] },
+      ],
+    });
+  }
   if (init.method === 'GET') return Response.json({ values: setup.SEED_CATEGORIES });
   return Response.json({});
 };
@@ -109,5 +121,53 @@ test('before CHAT_ID is set, /start reveals the chat id and nothing is written',
     { ...env, CHAT_ID: undefined }
   );
   assert.match((await res.json()).text, /Your chat id is 7/);
+  assert.equal(calls.length, 0);
+});
+
+const apiCall = (path, { method = 'GET', token = 'rep0rt', body } = {}) =>
+  worker.fetch(new Request(`https://bot.example${path}`, { method, headers: token ? { authorization: `Bearer ${token}` } : {}, body: body && JSON.stringify(body) }), env);
+
+test('api rejects a missing or wrong bearer token', async () => {
+  calls = [];
+  assert.equal((await apiCall('/api/insights?kind=weekly', { token: null })).status, 404);
+  assert.equal((await apiCall('/api/insights?kind=weekly', { token: 'rep0rT' })).status, 404);
+  assert.equal(calls.length, 0);
+});
+
+test('GET /api/insights returns metrics for the last full period plus previous reports of that kind', async () => {
+  calls = [];
+  const res = await apiCall('/api/insights?kind=weekly&today=2026-11-30');
+  assert.equal(res.status, 200);
+  const { metrics, previousReports } = await res.json();
+  assert.deepEqual(metrics.period, { start: '2026-11-23', end: '2026-11-29', days: 7 });
+  assert.equal(metrics.totals.spending, 22000);
+  assert.equal(metrics.totals.income, 16000000);
+  assert.equal(metrics.byCategory[0].group, 'Wants');
+  assert.deepEqual(previousReports.map((r) => r.tldr), ['old tldr']);
+  assert.match(calls.at(-1).url, /valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER/);
+});
+
+test('GET /api/insights validates kind', async () => {
+  assert.equal((await apiCall('/api/insights?kind=daily')).status, 400);
+});
+
+test('POST /api/report writes the report tab, logs it, and sends the TLDR', async () => {
+  calls = [];
+  const body = { kind: 'weekly', period: '2026-11-23..2026-11-29', tldr: 'Week 48: spent 22k', report: '# Weekly\n- = not a formula' };
+  const res = await apiCall('/api/report', { method: 'POST', body });
+  assert.deepEqual(await res.json(), { ok: true, telegram: true });
+  const put = calls.find((c) => c.init.method === 'PUT');
+  assert.match(put.url, /values\/report!A1\?valueInputOption=RAW$/);
+  assert.deepEqual(JSON.parse(put.init.body).values, [['# Weekly'], ['- = not a formula']]);
+  const log = calls.find((c) => c.url.includes('reports_log!A:E:append'));
+  assert.deepEqual(JSON.parse(log.init.body).values[0].slice(1), ['weekly', '2026-11-23..2026-11-29', 'Week 48: spent 22k', body.report]);
+  const tg = calls.find((c) => c.url.startsWith('https://api.telegram.org/bottg/sendMessage'));
+  assert.equal(JSON.parse(tg.init.body).chat_id, '42');
+  assert.match(JSON.parse(tg.init.body).text, /^Week 48: spent 22k\n\nFull report: https:\/\/docs.google.com\/spreadsheets\/d\/sheet-id/);
+});
+
+test('POST /api/report rejects bad input before touching the sheet', async () => {
+  calls = [];
+  assert.equal((await apiCall('/api/report', { method: 'POST', body: { kind: 'weekly', period: 'x', tldr: '', report: 'r' } })).status, 400);
   assert.equal(calls.length, 0);
 });
