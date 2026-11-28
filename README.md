@@ -32,6 +32,8 @@ inv -1.5jt reksadana            Invest (sell), Mutual funds
 
 Edit or delete rows directly in the sheet.
 
+Commands: `/today`, `/month`, `/cat` (lists categories; `/cat makan` shows details), `/last [n]`, `/help`. After changing `COMMANDS` in `commands.mjs`, deploy, then call `POST /api/commands` to refresh the "/" menu.
+
 | type | meaning |
 |---|---|
 | Expense | consumption |

@@ -32,7 +32,7 @@ globalThis.fetch = async (url, init = {}) => {
     return Response.json({
       valueRanges: [
         { values: [[46353, 'Expense', 22000, 'Food & Drink', 'QRIS', 'gofood'], [46353, 'Income', 16000000, 'Salary', 'Bank transfer', 'gaji'], ['', 'Expense']] },
-        { values: setup.SEED_CATEGORIES.map((r) => r.slice(0, 3)) },
+        { values: setup.SEED_CATEGORIES },
         { values: [['2026-11-23 08:00:00', 'weekly', '2026-11-16..2026-11-22', 'old tldr', 'old report'], ['2026-11-01 08:00:00', 'monthly', 'Oct', 'm', 'r']] },
       ],
     });
@@ -170,4 +170,21 @@ test('POST /api/report rejects bad input before touching the sheet', async () =>
   calls = [];
   assert.equal((await apiCall('/api/report', { method: 'POST', body: { kind: 'weekly', period: 'x', tldr: '', report: 'r' } })).status, 400);
   assert.equal(calls.length, 0);
+});
+
+test('owner commands read the sheet once and reply with the command output', async () => {
+  calls = [];
+  const body = await (await send('/cat')).json();
+  assert.match(body.text, /^📂 Categories · Nov so far/);
+  assert.match(body.text, /\/cat_makan Food & Drink · Rp 22\.000/);
+  assert.equal(calls.filter((c) => c.url.includes('values:batchGet')).length, 1);
+  assert.equal(calls.filter((c) => c.url.includes(':append')).length, 0);
+});
+
+test('POST /api/commands pushes the command menu to Telegram', async () => {
+  calls = [];
+  const res = await apiCall('/api/commands', { method: 'POST' });
+  assert.equal(res.status, 200);
+  const tg = calls.find((c) => c.url === 'https://api.telegram.org/bottg/setMyCommands');
+  assert.deepEqual(JSON.parse(tg.init.body).commands.map((c) => c.command), ['today', 'month', 'cat', 'last', 'help']);
 });

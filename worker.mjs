@@ -2,25 +2,15 @@
 //   POST /               Telegram webhook -> parse -> append to the Google Sheet -> reply.
 //   GET  /api/insights   period metrics for the insight routine (Bearer REPORT_TOKEN).
 //   POST /api/report     routine's report -> `report` tab + `reports_log` + TLDR to Telegram (Bearer REPORT_TOKEN).
+//   POST /api/commands   push COMMANDS to Telegram's "/" menu; run after changing them (Bearer REPORT_TOKEN).
 // Secrets (wrangler secret put): TELEGRAM_TOKEN, WEBHOOK_SECRET, GOOGLE_SA_KEY (service account JSON), SHEET_ID, CHAT_ID, REPORT_TOKEN.
 import parser from './parser.js';
 import { computeInsights, serialToIso } from './insights.mjs';
+import { COMMANDS, handleCommand } from './commands.mjs';
 
 const { parseMessage, buildAliasMap, formatResult } = parser;
 const JAKARTA_OFFSET_MS = 7 * 3600 * 1000; // WIB is UTC+7 with no DST
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
-const HELP = [
-  'One entry per line:',
-  '35k makan qris nasi padang',
-  '+8jt gaji            (income)',
-  'inv 2jt saham BBCA   (investment buy)',
-  'inv -1.5jt rd        (investment sell)',
-  '@kemarin 20k kopi    (backdate; or @25/11)',
-  '',
-  'Amounts: 25k, 25rb, 1.5jt, 25000, 25.000',
-  'Methods: qris, tf, cash (default: qris for expenses, tf for income/invest)',
-  'Category aliases live in the categories tab. Edit or delete rows in the sheet.',
-].join('\n');
 
 // ponytail: per-isolate cache, so a cold start re-signs the JWT (a few ms CPU). Move it to KV if the 10ms CPU limit ever bites.
 let cachedToken = null;
@@ -47,6 +37,7 @@ async function api(request, url, env) {
   try {
     if (request.method === 'GET' && url.pathname === '/api/insights') return Response.json(await insights(url, env));
     if (request.method === 'POST' && url.pathname === '/api/report') return Response.json(await saveReport(await request.json(), env));
+    if (request.method === 'POST' && url.pathname === '/api/commands') return Response.json(await telegram(env, 'setMyCommands', { commands: COMMANDS }));
     return new Response('not found', { status: 404 });
   } catch (err) {
     console.error(err);
@@ -68,15 +59,39 @@ async function insights(url, env) {
   const { valueRanges } = await sheets(env, token, 'GET', `values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
   const [txRows, catRows, logRows] = valueRanges.map((v) => v.values || []);
 
-  const transactions = txRows
-    .filter((r) => typeof r[0] === 'number' && typeof r[2] === 'number') // skip half-typed rows
-    .map(([date, type, amount, category, method, note]) => ({ date: serialToIso(date), type, amount, category, method: method || '', note: String(note || '') }));
+  const transactions = toTransactions(txRows);
   const categories = catRows.map(([category, , group]) => ({ category, group }));
   const previousReports = logRows
     .filter((r) => r[1] === kind)
     .slice(-3)
     .map(([createdAt, , period, tldr, report]) => ({ createdAt, period, tldr, report }));
   return { metrics: computeInsights(kind, today, transactions, categories), previousReports };
+}
+
+/** Raw transaction rows (UNFORMATTED_VALUE, SERIAL_NUMBER dates) -> objects; half-typed rows are skipped. */
+function toTransactions(rows) {
+  return rows
+    .filter((r) => typeof r[0] === 'number' && typeof r[2] === 'number')
+    .map(([date, type, amount, category, method, note]) => ({ date: serialToIso(date), type, amount, category, method: method || '', note: String(note || '') }));
+}
+
+async function loadData(env) {
+  const token = await googleToken(env);
+  const ranges = ['transactions!A2:F', 'categories!A2:E'].map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
+  const { valueRanges } = await sheets(env, token, 'GET', `values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
+  const [txRows, catRows] = valueRanges.map((v) => v.values || []);
+  return { transactions: toTransactions(txRows), categories: catRows };
+}
+
+async function telegram(env, method, payload) {
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/${method}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json();
+  if (!body.ok) throw new Error(`Telegram ${method}: ${body.description}`);
+  return body;
 }
 
 async function saveReport(body, env) {
@@ -123,10 +138,16 @@ async function reply(msg, env) {
     return msg.text.startsWith('/start') ? `Your chat id is ${from}. Save it with: npx wrangler secret put CHAT_ID` : null;
   }
   if (from !== env.CHAT_ID) return null; // only the owner can write
-  if (msg.text.startsWith('/')) return HELP;
-
   // Workers run in UTC. Shifting by +7h makes the parser's local-time date math land on the Jakarta calendar day.
   const now = new Date(msg.date * 1000 + JAKARTA_OFFSET_MS);
+  if (msg.text.startsWith('/')) {
+    try {
+      return await handleCommand(msg.text, isoLocal(now).slice(0, 10), () => loadData(env));
+    } catch (err) {
+      console.error(err);
+      return `⚠️ Couldn't read the sheet (${err.message}). Try again in a minute.`;
+    }
+  }
   try {
     const token = await googleToken(env);
     const categories = (await sheets(env, token, 'GET', 'values/categories!A2:E')).values || [];
