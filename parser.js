@@ -1,7 +1,7 @@
 // Pure parsing for Telegram entries. No Apps Script APIs here, so `node --test` can run it.
 //
 // Line grammar:  [@date] [+|in|inv] then amount, category alias, method and note in any order
-//   35k makan qris nasi padang   -> Expense · 35.000 · Food & Drink · QRIS · makan nasi padang
+//   35k makan qris nasi padang   -> Expense · 35.000 · Food & Drink · QRIS · nasi padang
 //   +8jt gaji                    -> Income  · 8.000.000 · Salary
 //   inv -1.5jt reksadana         -> Invest  · -1.500.000 · Mutual funds (a sell)
 //   @kemarin 20k kopi            -> dated yesterday
@@ -91,15 +91,22 @@ function parseLine(line, aliases, now) {
   let method = null;
   let category = null;
   const note = [];
+  let aliasAt = -1;
   for (const w of words) {
     const key = w.toLowerCase();
     if (!method && METHODS[key]) {
       method = METHODS[key];
       continue; // already in the method column
     }
-    if (!category && aliases[key]) category = aliases[key];
-    note.push(w); // the alias word stays in the note: "krl 3000" -> note "krl
+    if (!category && aliases[key]) {
+      category = aliases[key];
+      aliasAt = note.length;
+    }
+    note.push(w);
   }
+  // A generic category word ("food mcd") adds nothing next to the category column, so drop it when other words remain.
+  // Specific aliases ("gofood mcd", "kopi kenangan") and lone words ("krl 3000") stay in the note.
+  if (category && category.generic && note.length > 1) note.splice(aliasAt, 1);
 
   if (category && forcedType && category.type !== forcedType) {
     return { error: `"${category.category}" is an ${category.type} category, not ${forcedType}` };
@@ -126,14 +133,18 @@ function parseMessage(text, aliases, now) {
     .map((line) => Object.assign({ line: line.trim() }, parseLine(line, aliases, now)));
 }
 
-/** categories tab rows (no header): [category, type, group, monthly_budget, aliases] -> {alias: {category, type}}. */
+/**
+ * categories tab rows (no header): [category, type, group, monthly_budget, aliases] -> {alias: {category, type, generic}}.
+ * generic: the alias is a word of the category name or the row's first alias ("food", "makan").
+ */
 function buildAliasMap(rows) {
   const map = {};
   for (const [category, type, , , aliases] of rows) {
     if (!category) continue;
-    for (const a of String(aliases || '').split(',')) {
-      const key = a.trim().toLowerCase();
-      if (key && !map[key]) map[key] = { category, type }; // first row wins on a duplicate alias
+    const list = String(aliases || '').split(',').map((a) => a.trim().toLowerCase()).filter(Boolean);
+    const nameWords = String(category).toLowerCase().split(/[^a-z0-9]+/);
+    for (const key of list) {
+      if (!map[key]) map[key] = { category, type, generic: key === list[0] || nameWords.includes(key) }; // first row wins on a duplicate alias
     }
   }
   return map;

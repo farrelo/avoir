@@ -27,7 +27,7 @@ inv -1.5jt reksadana            Invest (sell), Mutual funds
 - Amounts: `25k`, `25rb`, `1.5jt`, `25000`, `25.000`.
 - Methods: `qris`, `tf`, `cash`. Default is QRIS for expenses and transfer for income and investments.
 - The category comes from the aliases column of the `categories` tab. The type is inferred from the category, so `8jt gaji` is logged as income.
-- The note keeps everything you typed except the amount, the method and `@date`. So `krl 3000` gets the note `krl`.
+- The note keeps everything you typed except the amount, the method and `@date`. A generic category word is also dropped when other words remain: `food mcd` gets the note `mcd`. Generic means a word from the category name, or the first alias in the category's row. Specific aliases stay (`gofood mcd`, `kopi kenangan`), and so does a lone word (`krl 3000` gets `krl`).
 - A line with no alias match is saved as `Uncategorized`.
 
 Edit or delete rows directly in the sheet.

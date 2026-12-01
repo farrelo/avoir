@@ -72,7 +72,7 @@ test('owner message: signs a valid JWT, appends rows with real dates, replies', 
   const body = await res.json();
   assert.equal(body.method, 'sendMessage');
   assert.equal(body.chat_id, 42);
-  assert.match(body.text, /^✅ Expense · 35\.000 · Food & Drink · QRIS · makan nasi padang\n✅ Income · 8\.000\.000 · Salary · Bank transfer · gaji\n❌ "bad"/);
+  assert.match(body.text, /^✅ Expense · 35\.000 · Food & Drink · QRIS · nasi padang\n✅ Income · 8\.000\.000 · Salary · Bank transfer · gaji\n❌ "bad"/);
 
   const assertion = new URLSearchParams(calls[0].init.body.toString()).get('assertion');
   const [h, p, s] = assertion.split('.');
@@ -85,7 +85,7 @@ test('owner message: signs a valid JWT, appends rows with real dates, replies', 
   assert.equal(append.init.headers.authorization, 'Bearer tok');
   const rows = appended();
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0].slice(0, 7), ['2026-11-27', 'Expense', 35000, 'Food & Drink', 'QRIS', "'makan nasi padang", 'telegram']);
+  assert.deepEqual(rows[0].slice(0, 7), ['2026-11-27', 'Expense', 35000, 'Food & Drink', 'QRIS', "'nasi padang", 'telegram']);
   assert.match(rows[0][7], /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 });
 
@@ -98,8 +98,8 @@ test('date follows Jakarta, not UTC: 18:30 UTC on 27 Nov is 28 Nov WIB', async (
 
 test('a note that looks like a formula is stored as text', async () => {
   calls = [];
-  await send('35k =IMPORTXML("http://x") makan');
-  assert.equal(appended()[0][5], `'=IMPORTXML("http://x") makan`);
+  await send('35k =IMPORTXML("http://x") gofood');
+  assert.equal(appended()[0][5], `'=IMPORTXML("http://x") gofood`);
 });
 
 test('Sheets failure tells the user it was not saved', async () => {

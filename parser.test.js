@@ -16,7 +16,7 @@ test('amounts', () => {
 
 test('expense with category, method and note', () => {
   assert.deepEqual(parseLine('35k makan qris nasi padang', aliases, now), {
-    date: day(2026, 11, 27), type: 'Expense', amount: 35000, category: 'Food & Drink', method: 'QRIS', note: 'makan nasi padang',
+    date: day(2026, 11, 27), type: 'Expense', amount: 35000, category: 'Food & Drink', method: 'QRIS', note: 'nasi padang',
   });
 });
 
@@ -24,7 +24,7 @@ test('words after the amount can come in any order', () => {
   const r = parseLine('35k QRIS nasi padang MAKAN', aliases, now);
   assert.equal(r.category, 'Food & Drink');
   assert.equal(r.method, 'QRIS');
-  assert.equal(r.note, 'nasi padang MAKAN');
+  assert.equal(r.note, 'nasi padang');
 });
 
 test('income: explicit prefix or inferred from the category', () => {
@@ -39,7 +39,7 @@ test('income: explicit prefix or inferred from the category', () => {
 
 test('investment buy and sell', () => {
   assert.deepEqual(parseLine('inv 2jt saham BBCA', aliases, now), {
-    date: day(2026, 11, 27), type: 'Invest', amount: 2000000, category: 'Stocks', method: 'Bank transfer', note: 'saham BBCA',
+    date: day(2026, 11, 27), type: 'Invest', amount: 2000000, category: 'Stocks', method: 'Bank transfer', note: 'BBCA',
   });
   const sell = parseLine('inv -1.5jt reksadana', aliases, now);
   assert.equal(sell.amount, -1500000);
@@ -112,9 +112,22 @@ test('amount can come after the category; small numbers stay in the note', () =>
   assert.equal(salary.category, 'Salary');
   const meal = parseLine('makan 2 orang 50k', aliases, now);
   assert.equal(meal.amount, 50000);
-  assert.equal(meal.note, 'makan 2 orang');
+  assert.equal(meal.note, '2 orang');
   assert.equal(salary.note, 'gaji');
   assert.equal(parseLine('krl 3000', aliases, now).note, 'krl');
   assert.equal(parseLine('inv saham BBCA 2jt', aliases, now).amount, 2000000);
   assert.equal(parseLine('kopi 25.000 tunai', aliases, now).method, 'Cash');
+});
+
+test('generic category words leave the note; specific aliases and lone words stay', () => {
+  const note = (line) => parseLine(line, aliases, now).note;
+  assert.equal(note('food mcd 100k'), 'mcd'); // word of the category name
+  assert.equal(note('makan mcd 100k'), 'mcd'); // first alias of the row
+  assert.equal(note('gofood mcd 100k'), 'gofood mcd');
+  assert.equal(note('kopi kenangan 25k'), 'kopi kenangan');
+  assert.equal(note('transport gojek 20k'), 'gojek');
+  assert.equal(note('krl 3000'), 'krl');
+  assert.equal(note('makan 35k'), 'makan');
+  assert.equal(note('gaji 16jt'), 'gaji');
+  assert.equal(note('35k qris makan'), 'makan'); // the method word is not a note word
 });
