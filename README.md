@@ -10,6 +10,7 @@ Telegram ──webhook──> Cloudflare Worker (worker.mjs) ──Sheets API─
 - `parser.js`: turns message text into entries. Pure functions.
 - `worker.mjs`: the webhook. It checks Telegram's secret header, accepts only your chat, appends rows and replies.
 - `setup.js`: run once from Apps Script to build the tabs, dropdowns and dashboard. Safe to re-run.
+  The `monthly` tab is one live formula (`MONTHLY_FORMULA`): summary rows, then spending, income and invest by category, with an average of the last 3 full months and one column per month, newest first. Don't type in that tab; edit `transactions` or `categories` instead.
 - `insights.mjs`: computes weekly and monthly metrics, served at `GET /api/insights`. The Claude routines in `routine-prompt.md` turn the metrics into a report and post it to `POST /api/report`.
 - Run `npm test` to test the parser, the metrics and the Worker handler (with fetch stubbed).
 
